@@ -256,3 +256,70 @@ body {
   .mode-desc { display: none; }
   .info-card-header h2 { font-size: 24px; }
 }
+
+/* Tabs */
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.tab-btn {
+  flex: 1; border: 2px solid #eadfce; background: #fffaf4; color: #5a5565;
+  padding: 10px 10px; border-radius: 12px; font-family: inherit; font-weight: 900;
+  font-size: 14px; cursor: pointer; transition: all .15s ease;
+}
+.tab-btn.active { background: #ff7a59; color: #fff; border-color: #ff7a59; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+.quiz-card-header.compact p { margin: 0 0 12px; color: #7a7f8a; font-weight: 700; font-size: 14px; }
+
+/* Mini stats */
+.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.mini-stat { background: #fbf8f4; border: 1px solid #efe6d8; border-radius: 12px; padding: 10px; text-align: center; }
+.mini-stat span { display: block; font-size: 22px; font-weight: 900; color: #3a2f4a; }
+.mini-stat label { font-size: 11px; font-weight: 800; color: #848894; text-transform: uppercase; }
+.settings-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: #5a5f6a; font-size: 14px; }
+.toggle input { width: 18px; height: 18px; }
+.btn-secondary.small { padding: 8px 12px; font-size: 12px; }
+
+/* Learn / flashcard */
+.learn-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.learn-label { font-weight: 800; color: #5a5f6a; font-size: 14px; }
+.select, .search {
+  width: 100%; padding: 12px 14px; border-radius: 12px; border: 2px solid #e8dfd2;
+  font-family: inherit; font-size: 14px; font-weight: 700; color: #3a2f4a; background: #fffaf6;
+}
+.learn-controls .select { flex: 1; width: auto; min-width: 180px; }
+.flashcard {
+  background: linear-gradient(180deg, #fffaf2 0%, #fff 100%);
+  border: 2px solid #f0e2cc; border-radius: 18px; padding: 18px; min-height: 190px;
+}
+.flashcard-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.flash-badge { background: #5f8df7; color: #fff; font-weight: 900; padding: 8px 12px; border-radius: 10px; font-size: 18px; }
+.flash-region { font-weight: 800; color: #7a6a8a; background: #f3ecf8; padding: 8px 12px; border-radius: 999px; font-size: 13px; }
+.flash-name { font-size: 32px; font-weight: 900; color: #3a2f4a; margin-bottom: 12px; }
+.flash-row { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; font-weight: 700; color: #4a4655; line-height: 1.45; }
+.flash-icon { font-size: 18px; line-height: 1.2; }
+.flash-hint { margin-top: 10px; font-size: 12px; color: #8a8f99; font-weight: 700; }
+.learn-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.learn-actions .btn-primary, .learn-actions .btn-secondary { flex: 1; }
+.learn-progress { text-align: center; margin-top: 10px; font-weight: 800; color: #7a7f8a; font-size: 13px; }
+
+/* City list */
+.city-list { margin-top: 12px; max-height: 360px; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.city-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: #fbf9f6; border: 1px solid #efe6d8; border-radius: 12px; cursor: pointer;
+}
+.city-item:hover { background: #fff3ea; border-color: #ffd8c7; }
+.city-plate { min-width: 38px; height: 38px; border-radius: 10px; background: #eef4ff; color: #4a6fdc; display:flex; align-items:center; justify-content:center; font-weight: 900; }
+.city-meta { flex: 1; min-width: 0; }
+.city-name { font-weight: 900; color: #3a2f4a; font-size: 14px; }
+.city-sub { font-size: 12px; color: #7f8590; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.city-region-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+@media (max-width: 700px) {
+  .flash-name { font-size: 28px; }
+  .city-list { max-height: 300px; }
+  .learn-actions { flex-direction: column; }
+}
+.legend-item { cursor: pointer; padding: 4px 6px; border-radius: 8px; transition: background .12s ease; }
+.legend-item:hover { background: #f6efe6; }
+.legend-item.active-filter { background: #fff0e8; outline: 2px solid #ffb59f; }

@@ -99,24 +99,22 @@ const byPlate = {};
 PROVINCES.forEach(p => {
   byId[p.id] = p;
   byPlate[p.plate] = p;
-  // also map svg ids
-  const ids = p.svgIds || [p.id];
-  p._svgIds = ids;
+  p._svgIds = p.svgIds || [p.id];
 });
 
 // State
-let score = 0;
-let streak = 0;
-let stars = 0;
-let currentMode = null; // 'map','plate','famous','product','region','mixed'
+let score = 0, streak = 0, stars = 0;
+let correctCount = 0, wrongCount = 0;
+let discovered = new Set();
+let currentMode = null;
 let currentQuestion = null;
 let questionIndex = 0;
-let totalAsked = 0;
 let answered = false;
-let mapMode = 'explore'; // 'explore' or 'quiz'
-let questionPool = [];
+let mapMode = 'explore';
+let soundOn = true;
+let learnList = PROVINCES.slice();
+let learnIndex = 0;
 
-// DOM
 const $ = (id) => document.getElementById(id);
 const scoreEl = $('score');
 const streakEl = $('streak');
@@ -135,64 +133,53 @@ const qModeEl = $('qMode');
 const qProgressEl = $('qProgress');
 const mapHint = $('mapHint');
 
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-function sample(arr, n) { return shuffle(arr).slice(0, n); }
-function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function shuffle(arr){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+function sample(arr,n){ return shuffle(arr).slice(0,n); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 
-function getProvinceBySvgId(svgId) {
-  if (byId[svgId]) return byId[svgId];
-  // handle istanbul split
-  for (const p of PROVINCES) {
-    if (p._svgIds && p._svgIds.includes(svgId)) return p;
-  }
+function playSound(type){
+  if(!soundOn) return;
+  try{
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if(!Ctx) return;
+    const ctx = playSound.ctx || (playSound.ctx = new Ctx());
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    if(type==='good'){ o.frequency.value=740; o.type='sine'; }
+    else if(type==='bad'){ o.frequency.value=220; o.type='triangle'; }
+    else { o.frequency.value=440; o.type='sine'; }
+    g.gain.value=0.06;
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+    o.stop(ctx.currentTime + 0.18);
+  }catch(e){}
+}
+
+function getProvinceBySvgId(svgId){
+  if(byId[svgId]) return byId[svgId];
+  for(const p of PROVINCES){ if(p._svgIds && p._svgIds.includes(svgId)) return p; }
   return null;
 }
+function getSvgGroupsForProvince(p){ return (p._svgIds||[p.id]).map(id=>document.getElementById(id)).filter(Boolean); }
+function allProvinceGroups(){ return Array.from(document.querySelectorAll('.province')); }
 
-function getSvgGroupsForProvince(p) {
-  const ids = p._svgIds || [p.id];
-  return ids.map(id => document.getElementById(id)).filter(Boolean);
-}
-
-function allProvinceGroups() {
-  return Array.from(document.querySelectorAll('.province'));
-}
-
-function colorizeMap() {
-  PROVINCES.forEach(p => {
+function colorizeMap(){
+  PROVINCES.forEach(p=>{
     const color = REGION_COLORS[p.region] || '#ccc';
-    getSvgGroupsForProvince(p).forEach(g => {
-      g.style.fill = color;
-      g.dataset.provinceId = p.id;
-    });
+    getSvgGroupsForProvince(p).forEach(g=>{ g.style.fill=color; g.dataset.provinceId=p.id; });
   });
 }
-
-function clearMapStates() {
-  allProvinceGroups().forEach(g => {
-    g.classList.remove('selected','correct','wrong','dimmed','target-hint');
-  });
+function clearMapStates(){ allProvinceGroups().forEach(g=>g.classList.remove('selected','correct','wrong','dimmed','target-hint')); }
+function highlightProvince(p, className){ getSvgGroupsForProvince(p).forEach(g=>g.classList.add(className)); }
+function dimOthers(keepList){
+  const keepIds = new Set();
+  keepList.forEach(p => (p._svgIds||[p.id]).forEach(id=>keepIds.add(id)));
+  allProvinceGroups().forEach(g=>{ if(!keepIds.has(g.id)) g.classList.add('dimmed'); });
 }
 
-function highlightProvince(p, className) {
-  getSvgGroupsForProvince(p).forEach(g => g.classList.add(className));
-}
-
-function dimOthers(keepProvince) {
-  const keepIds = new Set((keepProvince._svgIds || [keepProvince.id]));
-  allProvinceGroups().forEach(g => {
-    if (!keepIds.has(g.id)) g.classList.add('dimmed');
-  });
-}
-
-function showInfo(p) {
-  if (!p) return;
+function showInfo(p){
+  if(!p) return;
   infoPlate.textContent = String(p.plate).padStart(2,'0');
   infoName.textContent = p.name;
   infoRegion.textContent = p.region + ' Bölgesi';
@@ -201,283 +188,371 @@ function showInfo(p) {
   infoFamous.textContent = p.famous.join(', ');
   infoProduct.textContent = p.products.join(', ');
   clearMapStates();
-  highlightProvince(p, 'selected');
+  highlightProvince(p,'selected');
+  discovered.add(p.id);
+  updateStats();
 }
 
-function updateScoreboard() {
+function showInfoPanelOnly(p){
+  infoPlate.textContent = String(p.plate).padStart(2,'0');
+  infoName.textContent = p.name;
+  infoRegion.textContent = p.region + ' Bölgesi';
+  infoRegion2.textContent = p.region;
+  infoPlate2.textContent = String(p.plate).padStart(2,'0');
+  infoFamous.textContent = p.famous.join(', ');
+  infoProduct.textContent = p.products.join(', ');
+  discovered.add(p.id);
+  updateStats();
+}
+
+function updateScoreboard(){
   scoreEl.textContent = score;
   streakEl.textContent = streak;
   starsEl.textContent = '⭐ ' + stars;
 }
-
-function addScore(correct) {
-  if (correct) {
-    score += 10 + Math.min(streak, 5) * 2;
+function updateStats(){
+  const cEl=$('statCorrect'), wEl=$('statWrong'), fEl=$('statFound');
+  if(cEl) cEl.textContent = correctCount;
+  if(wEl) wEl.textContent = wrongCount;
+  if(fEl) fEl.textContent = discovered.size;
+}
+function addScore(correct){
+  if(correct){
+    score += 10 + Math.min(streak,5)*2;
     streak += 1;
-    if (streak % 3 === 0) stars += 1;
+    correctCount += 1;
+    if(streak % 3 === 0) stars += 1;
+    playSound('good');
   } else {
     streak = 0;
-    score = Math.max(0, score - 2);
+    wrongCount += 1;
+    score = Math.max(0, score-2);
+    playSound('bad');
   }
   updateScoreboard();
+  updateStats();
 }
 
-function setFeedback(msg, type) {
-  feedbackEl.textContent = msg;
-  feedbackEl.className = 'feedback ' + (type || '');
+function setFeedback(msg,type){ feedbackEl.textContent = msg; feedbackEl.className = 'feedback ' + (type||''); }
+function modeLabel(mode){
+  const labels={map:'Haritada Bul',plate:'Plaka Bil',famous:'Nesi Meşhur?',product:'Ne Yetişir?',region:'Bölge Bil',mixed:'Karışık'};
+  return labels[mode]||mode;
 }
 
-function modeLabel(mode) {
-  const labels = {
-    map: 'Haritada Bul',
-    plate: 'Plaka Bil',
-    famous: 'Nesi Meşhur?',
-    product: 'Ne Yetişir?',
-    region: 'Bölge Bil',
-    mixed: 'Karışık'
-  };
-  return labels[mode] || mode;
-}
-
-function makeQuestion(mode) {
-  // For mixed, pick a concrete mode
-  const concrete = mode === 'mixed' ? pick(['map','plate','famous','product','region']) : mode;
+function makeQuestion(mode){
+  const pool = ['map','plate','famous','product','region','plate2','famous2','product2'];
+  const concrete = mode === 'mixed' ? pick(pool) : mode;
   const p = pick(PROVINCES);
   const q = { mode: concrete, province: p, options: [], answer: null };
 
-  if (concrete === 'map') {
+  if(concrete === 'map'){
     q.text = `"${p.name}" ilini haritada bulabilir misin?`;
     q.answer = p.id;
-    q.options = []; // answered by clicking map
-  } else if (concrete === 'plate') {
+  } else if(concrete === 'plate'){
     q.text = `"${p.name}" ilinin plaka kodu kaçtır?`;
     q.answer = String(p.plate);
-    const wrongs = sample(PROVINCES.filter(x => x.id !== p.id).map(x => String(x.plate)), 3);
+    const wrongs = sample(PROVINCES.filter(x=>x.id!==p.id).map(x=>String(x.plate)), 3);
     q.options = shuffle([q.answer, ...wrongs]);
-  } else if (concrete === 'famous') {
+  } else if(concrete === 'plate2'){
+    q.text = `${p.plate} plaka kodu hangi ile aittir?`;
+    q.answer = p.name;
+    const wrongs = sample(PROVINCES.filter(x=>x.id!==p.id).map(x=>x.name), 3);
+    q.options = shuffle([q.answer, ...wrongs]);
+  } else if(concrete === 'famous'){
     q.text = `Hangisi "${p.name}" için daha çok bilinir?`;
     q.answer = p.famous[0];
-    // pick wrong famous items from other provinces
-    const wrongPool = PROVINCES.filter(x => x.id !== p.id).map(x => pick(x.famous));
-    q.options = shuffle([q.answer, ...sample(wrongPool, 3)]);
-  } else if (concrete === 'product') {
-    q.text = `"${p.name}" ili hangisiyle daha çok tanınır / ne yetiştirir?`;
+    const wrongPool = PROVINCES.filter(x=>x.id!==p.id).map(x=>pick(x.famous));
+    q.options = shuffle([q.answer, ...sample(wrongPool,3)]);
+  } else if(concrete === 'famous2'){
+    q.text = `"${p.famous[0]}" hangi il ile daha çok bilinir?`;
+    q.answer = p.name;
+    const wrongs = sample(PROVINCES.filter(x=>x.id!==p.id).map(x=>x.name), 3);
+    q.options = shuffle([q.answer, ...wrongs]);
+  } else if(concrete === 'product'){
+    q.text = `"${p.name}" ili hangisiyle daha çok tanınır / ne yetiştirir / çıkarır?`;
     q.answer = p.products[0];
-    const wrongPool = PROVINCES.filter(x => x.id !== p.id).map(x => pick(x.products));
-    q.options = shuffle([q.answer, ...sample(wrongPool, 3)]);
-  } else if (concrete === 'region') {
+    const wrongPool = PROVINCES.filter(x=>x.id!==p.id).map(x=>pick(x.products));
+    q.options = shuffle([q.answer, ...sample(wrongPool,3)]);
+  } else if(concrete === 'product2'){
+    q.text = `"${p.products[0]}" en çok hangi il ile ilişkilidir?`;
+    q.answer = p.name;
+    const wrongs = sample(PROVINCES.filter(x=>x.id!==p.id).map(x=>x.name), 3);
+    q.options = shuffle([q.answer, ...wrongs]);
+  } else if(concrete === 'region'){
     q.text = `"${p.name}" ili hangi bölgededir?`;
     q.answer = p.region;
-    const regions = Object.keys(REGION_COLORS).filter(r => r !== p.region);
-    q.options = shuffle([q.answer, ...sample(regions, 3)]);
+    const regions = Object.keys(REGION_COLORS).filter(r=>r!==p.region);
+    q.options = shuffle([q.answer, ...sample(regions,3)]);
   }
   return q;
 }
 
-function renderQuestion() {
-  if (!currentMode) return;
+function renderQuestion(){
+  if(!currentMode) return;
   currentQuestion = makeQuestion(currentMode);
   answered = false;
   questionIndex += 1;
-  totalAsked += 1;
   qModeEl.textContent = modeLabel(currentMode);
   qProgressEl.textContent = `Soru ${questionIndex}`;
   questionText.textContent = currentQuestion.text;
-  setFeedback('', '');
+  setFeedback('','');
   clearMapStates();
 
-  if (currentQuestion.mode === 'map') {
-    optionsEl.innerHTML = '<div class="map-mode-note">👆 Haritada doğru ili bulup tıkla. İpucu istersen önce haritayı keşfet modunda gezebilirsin.</div>';
+  if(currentQuestion.mode === 'map'){
+    optionsEl.innerHTML = '<div class="map-mode-note">👆 Haritada doğru ili bulup tıkla. İstersen "İller" sekmesinden de çalışabilirsin.</div>';
     optionsEl.classList.add('empty');
     mapHint.textContent = `🎯 Görev: "${currentQuestion.province.name}" ilini haritada bul!`;
-    // set map to quiz feel
     setMapMode('quiz', false);
   } else {
     optionsEl.classList.remove('empty');
     optionsEl.innerHTML = '';
-    currentQuestion.options.forEach(opt => {
-      const btn = document.createElement('button');
-      btn.className = 'option-btn';
-      btn.textContent = opt;
-      btn.addEventListener('click', () => handleOptionAnswer(opt, btn));
+    currentQuestion.options.forEach(opt=>{
+      const btn=document.createElement('button');
+      btn.className='option-btn';
+      btn.textContent=opt;
+      btn.addEventListener('click', ()=>handleOptionAnswer(opt, btn));
       optionsEl.appendChild(btn);
     });
     mapHint.textContent = 'Bir ile tıkla, bilgilerini gör!';
-    // keep explore mode visually but don't force; just don't interfere
   }
 }
 
-function handleOptionAnswer(selected, btn) {
-  if (answered || !currentQuestion) return;
+function handleOptionAnswer(selected, btn){
+  if(answered || !currentQuestion) return;
   answered = true;
   const correct = selected === currentQuestion.answer;
   const buttons = Array.from(optionsEl.querySelectorAll('.option-btn'));
-  buttons.forEach(b => {
-    b.disabled = true;
-    if (b.textContent === currentQuestion.answer) b.classList.add('correct');
-    else if (b === btn) b.classList.add('wrong');
+  buttons.forEach(b=>{
+    b.disabled=true;
+    if(b.textContent===currentQuestion.answer) b.classList.add('correct');
+    else if(b===btn) b.classList.add('wrong');
     else b.classList.add('dim');
   });
   addScore(correct);
-  if (correct) {
-    setFeedback('🎉 Harika! Doğru cevap.', 'good');
-  } else {
-    setFeedback(`😅 Olmadı. Doğru cevap: ${currentQuestion.answer}`, 'bad');
-  }
-  // show the province on map
+  setFeedback(correct ? '🎉 Harika! Doğru cevap.' : `😅 Olmadı. Doğru cevap: ${currentQuestion.answer}`, correct?'good':'bad');
   showInfo(currentQuestion.province);
-  if (!correct) {
-    // also mark wrong selection context by keeping info shown; map shows selected
+  if(!correct){
+    // keep selection but also ensure correct province is shown
   }
 }
 
-function handleMapClick(svgId) {
+function handleMapClick(svgId){
   const province = getProvinceBySvgId(svgId);
-  if (!province) return;
+  if(!province) return;
 
-  // If in map quiz mode and question is active
-  if (currentMode && currentQuestion && currentQuestion.mode === 'map' && !answered) {
+  if(currentMode && currentQuestion && currentQuestion.mode==='map' && !answered){
     answered = true;
     const correct = province.id === currentQuestion.province.id;
     clearMapStates();
-    // show correct one
-    highlightProvince(currentQuestion.province, 'correct');
-    if (!correct) {
-      highlightProvince(province, 'wrong');
-      setFeedback(`😅 Bu ${province.name}. Doğru cevap: ${currentQuestion.province.name}.`, 'bad');
-    } else {
-      setFeedback(`🎉 Süper! ${province.name} ilini buldun.`, 'good');
-    }
+    highlightProvince(currentQuestion.province,'correct');
+    if(!correct) highlightProvince(province,'wrong');
     addScore(correct);
-    // show info of the correct province
     showInfoPanelOnly(currentQuestion.province);
-    // re-apply correct/wrong classes after showInfoPanelOnly clears
     clearMapStates();
-    highlightProvince(currentQuestion.province, 'correct');
-    if (!correct) highlightProvince(province, 'wrong');
+    highlightProvince(currentQuestion.province,'correct');
+    if(!correct) highlightProvince(province,'wrong');
+    setFeedback(correct ? `🎉 Süper! ${province.name} ilini buldun.` : `😅 Bu ${province.name}. Doğru cevap: ${currentQuestion.province.name}.`, correct?'good':'bad');
     return;
   }
 
-  // Explore mode: just show info
   showInfo(province);
-  // If a non-map quiz is active and unanswered, don't interfere; just show info
 }
 
-function showInfoPanelOnly(p) {
-  infoPlate.textContent = String(p.plate).padStart(2,'0');
-  infoName.textContent = p.name;
-  infoRegion.textContent = p.region + ' Bölgesi';
-  infoRegion2.textContent = p.region;
-  infoPlate2.textContent = String(p.plate).padStart(2,'0');
-  infoFamous.textContent = p.famous.join(', ');
-  infoProduct.textContent = p.products.join(', ');
-}
-
-function setMapMode(mode, updateButtons = true) {
+function setMapMode(mode){
   mapMode = mode;
-  if (updateButtons) {
-    document.querySelectorAll('.chip[data-mapmode]').forEach(b => {
-      b.classList.toggle('active', b.dataset.mapmode === mode);
-    });
-  } else {
-    // When quiz triggers map mode, reflect in buttons
-    document.querySelectorAll('.chip[data-mapmode]').forEach(b => {
-      b.classList.toggle('active', b.dataset.mapmode === mode);
-    });
-  }
-  if (mode === 'explore') {
+  document.querySelectorAll('.chip[data-mapmode]').forEach(b=> b.classList.toggle('active', b.dataset.mapmode===mode));
+  if(mode==='explore' && !(currentQuestion && currentQuestion.mode==='map' && !answered)){
     mapHint.textContent = 'Bir ile tıkla, bilgilerini gör!';
   }
 }
 
-function startMode(mode) {
+function startMode(mode){
   currentMode = mode;
   questionIndex = 0;
-  // mark active button
-  document.querySelectorAll('.mode-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.mode === mode);
-  });
+  document.querySelectorAll('.mode-btn').forEach(b=> b.classList.toggle('active', b.dataset.mode===mode));
+  // switch to quiz tab
+  switchTab('quiz');
   renderQuestion();
 }
 
-function nextQuestion() {
-  if (!currentMode) {
-    setFeedback('Önce bir oyun modu seç.', '');
-    return;
-  }
+function nextQuestion(){
+  if(!currentMode){ setFeedback('Önce bir oyun modu seç.',''); return; }
   renderQuestion();
 }
-
-function skipQuestion() {
-  if (!currentMode || !currentQuestion) return;
-  if (!answered) {
+function skipQuestion(){
+  if(!currentMode || !currentQuestion) return;
+  if(!answered){
     answered = true;
     streak = 0;
     updateScoreboard();
-    if (currentQuestion.mode === 'map') {
+    if(currentQuestion.mode==='map'){
       clearMapStates();
-      highlightProvince(currentQuestion.province, 'correct');
+      highlightProvince(currentQuestion.province,'correct');
       showInfoPanelOnly(currentQuestion.province);
       clearMapStates();
-      highlightProvince(currentQuestion.province, 'correct');
+      highlightProvince(currentQuestion.province,'correct');
       setFeedback(`Geçtin. Doğru cevap: ${currentQuestion.province.name}.`, 'bad');
     } else {
       const buttons = Array.from(optionsEl.querySelectorAll('.option-btn'));
-      buttons.forEach(b => {
-        b.disabled = true;
-        if (b.textContent === currentQuestion.answer) b.classList.add('correct');
-        else b.classList.add('dim');
-      });
+      buttons.forEach(b=>{ b.disabled=true; if(b.textContent===currentQuestion.answer) b.classList.add('correct'); else b.classList.add('dim'); });
       showInfo(currentQuestion.province);
-      setFeedback(`Geçtin. Doğru cevap: ${currentQuestion.answer}`, 'bad');
+      setFeedback(`Geçtin. Doğru cevap: ${currentQuestion.answer}`,'bad');
     }
   } else {
     nextQuestion();
   }
 }
 
-function wireEvents() {
-  // Map clicks
-  allProvinceGroups().forEach(g => {
-    g.addEventListener('click', () => handleMapClick(g.id));
-  });
+/* Tabs */
+function switchTab(name){
+  document.querySelectorAll('.tab-btn').forEach(b=> b.classList.toggle('active', b.dataset.tab===name));
+  document.querySelectorAll('.tab-panel').forEach(p=> p.classList.toggle('active', p.id === 'tab-'+name));
+}
 
-  // Mode buttons
-  document.querySelectorAll('.mode-btn').forEach(btn => {
-    btn.addEventListener('click', () => startMode(btn.dataset.mode));
-  });
+/* Learn mode */
+function getLearnList(){
+  const region = $('learnRegion') ? $('learnRegion').value : 'all';
+  return region === 'all' ? PROVINCES.slice() : PROVINCES.filter(p=>p.region===region);
+}
+function renderFlashcard(){
+  learnList = getLearnList();
+  if(learnList.length===0) return;
+  if(learnIndex >= learnList.length) learnIndex = 0;
+  if(learnIndex < 0) learnIndex = learnList.length-1;
+  const p = learnList[learnIndex];
+  $('flashPlate').textContent = String(p.plate).padStart(2,'0');
+  $('flashRegion').textContent = p.region;
+  $('flashName').textContent = p.name;
+  $('flashFamous').textContent = p.famous.join(', ');
+  $('flashProduct').textContent = p.products.join(', ');
+  $('learnProgress').textContent = `${learnIndex+1} / ${learnList.length}`;
+}
+function showFlashOnMap(){
+  const p = learnList[learnIndex];
+  if(!p) return;
+  showInfo(p);
+  mapHint.textContent = `📚 Öğren: ${p.name} haritada gösteriliyor.`;
+  // on mobile scroll to map
+  const mapPanel = document.querySelector('.map-panel');
+  if(mapPanel && window.innerWidth < 900) mapPanel.scrollIntoView({behavior:'smooth', block:'start'});
+}
 
-  // Map mode chips
-  document.querySelectorAll('.chip[data-mapmode]').forEach(btn => {
-    btn.addEventListener('click', () => {
+/* City list */
+function renderCityList(filter=''){
+  const list = $('cityList');
+  if(!list) return;
+  const q = filter.trim().toLocaleLowerCase('tr');
+  const items = PROVINCES.filter(p=>{
+    if(!q) return true;
+    const hay = `${p.name} ${p.plate} ${String(p.plate).padStart(2,'0')} ${p.region} ${p.famous.join(' ')} ${p.products.join(' ')}`.toLocaleLowerCase('tr');
+    return hay.includes(q);
+  });
+  list.innerHTML = '';
+  items.forEach(p=>{
+    const div=document.createElement('div');
+    div.className='city-item';
+    div.innerHTML = `
+      <div class="city-plate">${String(p.plate).padStart(2,'0')}</div>
+      <div class="city-meta">
+        <div class="city-name">${p.name}</div>
+        <div class="city-sub">${p.region} • ${p.famous[0]}</div>
+      </div>
+      <div class="city-region-dot" style="background:${REGION_COLORS[p.region] || '#ccc'}"></div>`;
+    div.addEventListener('click', ()=>{
+      showInfo(p);
+      mapHint.textContent = `📍 ${p.name} seçildi. Haritada vurgulandı.`;
+      const mapPanel = document.querySelector('.map-panel');
+      if(mapPanel && window.innerWidth < 900) mapPanel.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+    list.appendChild(div);
+  });
+  if(items.length===0){
+    list.innerHTML = '<div class="map-mode-note">Sonuç bulunamadı.</div>';
+  }
+}
+
+/* Region legend filter */
+function wireLegend(){
+  document.querySelectorAll('.legend-item').forEach(item=>{
+    item.style.cursor='pointer';
+    item.addEventListener('click', ()=>{
+      const name = item.textContent.trim();
+      // toggle
+      const active = item.classList.toggle('active-filter');
+      document.querySelectorAll('.legend-item').forEach(i=>{ if(i!==item) i.classList.remove('active-filter'); });
+      if(!active){
+        clearMapStates();
+        mapHint.textContent = 'Bir ile tıkla, bilgilerini gör!';
+        return;
+      }
+      clearMapStates();
+      const regionProvinces = PROVINCES.filter(p=>p.region===name);
+      dimOthers(regionProvinces);
+      mapHint.textContent = `📍 ${name} Bölgesi gösteriliyor (${regionProvinces.length} il). İllere tıklayabilirsin.`;
+    });
+  });
+}
+
+function resetGame(){
+  score=0; streak=0; stars=0; correctCount=0; wrongCount=0; discovered=new Set();
+  currentMode=null; currentQuestion=null; questionIndex=0; answered=false;
+  updateScoreboard(); updateStats();
+  clearMapStates();
+  showInfo(byId['ankara']);
+  questionText.textContent = 'Yukarıdan bir oyun modu seç. Haritada bul modunda doğru ili haritadan tıkla!';
+  optionsEl.innerHTML=''; optionsEl.classList.remove('empty');
+  setFeedback('Oyun sıfırlandı. Yeni bir mod seçebilirsin! 🎈','');
+  qModeEl.textContent='Mod seç'; qProgressEl.textContent='Soru 0 / 0';
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('active'));
+}
+
+function wireEvents(){
+  allProvinceGroups().forEach(g=> g.addEventListener('click', ()=>handleMapClick(g.id)));
+
+  document.querySelectorAll('.mode-btn').forEach(btn=> btn.addEventListener('click', ()=>startMode(btn.dataset.mode)));
+
+  document.querySelectorAll('.chip[data-mapmode]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
       setMapMode(btn.dataset.mapmode);
-      if (btn.dataset.mapmode === 'explore') {
-        // don't kill current quiz, just hint
-        if (!(currentQuestion && currentQuestion.mode === 'map' && !answered)) {
-          mapHint.textContent = 'Bir ile tıkla, bilgilerini gör!';
-        }
+      if(btn.dataset.mapmode==='explore'){
+        if(!(currentQuestion && currentQuestion.mode==='map' && !answered)) mapHint.textContent='Bir ile tıkla, bilgilerini gör!';
       } else {
-        // quiz map mode: if no current map question, start one
-        if (!currentMode) startMode('map');
-        else if (currentQuestion && currentQuestion.mode !== 'map') {
-          // keep current mode but hint
-          mapHint.textContent = 'Harita modu açık. "Haritada Bul" sorusunda ili tıkla.';
-        }
+        if(!currentMode) startMode('map');
+        else if(currentQuestion && currentQuestion.mode!=='map') mapHint.textContent='Harita modu açık. "Haritada Bul" sorusunda ili tıkla.';
       }
     });
   });
 
   $('btnNext').addEventListener('click', nextQuestion);
   $('btnSkip').addEventListener('click', skipQuestion);
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn=> btn.addEventListener('click', ()=> switchTab(btn.dataset.tab)));
+
+  // Learn
+  $('learnRegion').addEventListener('change', ()=>{ learnIndex=0; renderFlashcard(); });
+  $('btnPrevCard').addEventListener('click', ()=>{ learnIndex--; renderFlashcard(); });
+  $('btnNextCard').addEventListener('click', ()=>{ learnIndex++; renderFlashcard(); });
+  $('btnShowOnMap').addEventListener('click', showFlashOnMap);
+
+  // List
+  $('citySearch').addEventListener('input', (e)=> renderCityList(e.target.value));
+
+  // Settings
+  $('soundToggle').addEventListener('change', (e)=>{ soundOn = e.target.checked; if(soundOn) playSound('click'); });
+  $('btnReset').addEventListener('click', resetGame);
+
+  wireLegend();
 }
 
-function init() {
+function init(){
   colorizeMap();
   wireEvents();
   updateScoreboard();
-  // Show a default province (Ankara) as example
+  updateStats();
+  renderFlashcard();
+  renderCityList('');
   showInfo(byId['ankara']);
-  // friendly initial message
   setFeedback('Bir mod seçip oyuna başlayabilirsin! 🎈', '');
 }
 

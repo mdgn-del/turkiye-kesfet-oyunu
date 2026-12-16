@@ -322,7 +322,7 @@
           </div>
       </section>
 
-      <section class="side-panel">
+            <section class="side-panel">
         <div class="info-card" id="infoCard">
           <div class="info-card-header">
             <div class="info-badge" id="infoPlate">--</div>
@@ -364,20 +364,73 @@
         </div>
 
         <div class="quiz-card">
-          <div class="quiz-card-header">
-            <h2>🎮 Oyun Zamanı</h2>
-            <p>Bir oyun modu seç ve soruları cevapla!</p>
-          </div>
-          <div class="mode-grid">
-            <button class="mode-btn" data-mode="map"><span class="mode-emoji">🗺️</span><span class="mode-title">Haritada Bul</span><span class="mode-desc">Şehri haritada göster</span></button>
-            <button class="mode-btn" data-mode="plate"><span class="mode-emoji">🚗</span><span class="mode-title">Plaka Bil</span><span class="mode-desc">Plakası kaç?</span></button>
-            <button class="mode-btn" data-mode="famous"><span class="mode-emoji">🍽️</span><span class="mode-title">Nesi Meşhur?</span><span class="mode-desc">Ünlü lezzet ve yerler</span></button>
-            <button class="mode-btn" data-mode="product"><span class="mode-emoji">🌿</span><span class="mode-title">Ne Yetişir?</span><span class="mode-desc">Ürünler ve kaynaklar</span></button>
-            <button class="mode-btn" data-mode="region"><span class="mode-emoji">📍</span><span class="mode-title">Bölge Bil</span><span class="mode-desc">Hangi bölgede?</span></button>
-            <button class="mode-btn" data-mode="mixed"><span class="mode-emoji">🎲</span><span class="mode-title">Karışık</span><span class="mode-desc">Hepsinden sorular</span></button>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="quiz">🎮 Oyun</button>
+            <button class="tab-btn" data-tab="learn">📚 Öğren</button>
+            <button class="tab-btn" data-tab="list">📋 İller</button>
           </div>
 
+          <div class="tab-panel active" id="tab-quiz">
+            <div class="quiz-card-header compact">
+              <p>Bir oyun modu seç ve soruları cevapla!</p>
+            </div>
+            <div class="mode-grid">
+              <button class="mode-btn" data-mode="map"><span class="mode-emoji">🗺️</span><span class="mode-title">Haritada Bul</span><span class="mode-desc">Şehri haritada göster</span></button>
+              <button class="mode-btn" data-mode="plate"><span class="mode-emoji">🚗</span><span class="mode-title">Plaka Bil</span><span class="mode-desc">Plakası kaç?</span></button>
+              <button class="mode-btn" data-mode="famous"><span class="mode-emoji">🍽️</span><span class="mode-title">Nesi Meşhur?</span><span class="mode-desc">Ünlü lezzet ve yerler</span></button>
+              <button class="mode-btn" data-mode="product"><span class="mode-emoji">🌿</span><span class="mode-title">Ne Yetişir?</span><span class="mode-desc">Ürünler ve madenler</span></button>
+              <button class="mode-btn" data-mode="region"><span class="mode-emoji">📍</span><span class="mode-title">Bölge Bil</span><span class="mode-desc">Hangi bölgede?</span></button>
+              <button class="mode-btn" data-mode="mixed"><span class="mode-emoji">🎲</span><span class="mode-title">Karışık</span><span class="mode-desc">Hepsinden sorular</span></button>
+            </div>
+            <div class="mini-stats">
+              <div class="mini-stat"><span id="statCorrect">0</span><label>Doğru</label></div>
+              <div class="mini-stat"><span id="statWrong">0</span><label>Yanlış</label></div>
+              <div class="mini-stat"><span id="statFound">0</span><label>Keşfedilen İl</label></div>
+            </div>
+            <div class="settings-row">
+              <label class="toggle"><input type="checkbox" id="soundToggle" checked><span>Ses</span></label>
+              <button class="btn-secondary small" id="btnReset">Sıfırla</button>
+            </div>
+          </div>
 
+          <div class="tab-panel" id="tab-learn">
+            <div class="learn-controls">
+              <label class="learn-label">Bölge seç:</label>
+              <select id="learnRegion" class="select">
+                <option value="all">Tüm Türkiye</option>
+                <option value="Marmara">Marmara</option>
+                <option value="Ege">Ege</option>
+                <option value="Akdeniz">Akdeniz</option>
+                <option value="İç Anadolu">İç Anadolu</option>
+                <option value="Karadeniz">Karadeniz</option>
+                <option value="Doğu Anadolu">Doğu Anadolu</option>
+                <option value="Güneydoğu Anadolu">Güneydoğu Anadolu</option>
+              </select>
+            </div>
+            <div class="flashcard" id="flashcard">
+              <div class="flashcard-top">
+                <span class="flash-badge" id="flashPlate">06</span>
+                <span class="flash-region" id="flashRegion">İç Anadolu</span>
+              </div>
+              <div class="flash-name" id="flashName">Ankara</div>
+              <div class="flash-body">
+                <div class="flash-row"><span class="flash-icon">⭐</span><span id="flashFamous">-</span></div>
+                <div class="flash-row"><span class="flash-icon">🌾</span><span id="flashProduct">-</span></div>
+              </div>
+              <div class="flash-hint" id="flashHint">Kartı haritada görmek için "Haritada Göster"e bas.</div>
+            </div>
+            <div class="learn-actions">
+              <button class="btn-secondary" id="btnPrevCard">◀ Önceki</button>
+              <button class="btn-primary" id="btnShowOnMap">Haritada Göster</button>
+              <button class="btn-secondary" id="btnNextCard">Sonraki ▶</button>
+            </div>
+            <div class="learn-progress" id="learnProgress">1 / 81</div>
+          </div>
+
+          <div class="tab-panel" id="tab-list">
+            <input id="citySearch" class="search" type="text" placeholder="İl ara (örn: Adana, 01, Ege)..." />
+            <div class="city-list" id="cityList"></div>
+          </div>
         </div>
       </section>
     </main>
