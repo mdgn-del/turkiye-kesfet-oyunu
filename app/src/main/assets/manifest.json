@@ -1,0 +1,10 @@
+{
+  "name": "Türkiye'yi Keşfet",
+  "short_name": "TR Keşfet",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fff8ef",
+  "theme_color": "#ff7a59",
+  "description": "Çocuklar için Türkiye şehirleri, bölgeler ve plaka oyunu.",
+  "icons": []
+}
